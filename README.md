@@ -1,5 +1,7 @@
 # Freshbos for Docker and Tailscale
 
+[Quick start](#quick-start) · [Run FreshExport locally](#run-freshexport-locally) · [Tailscale](#private-tailnet-access) · [Commands](#commands) · [Backups](#back-up-and-restore) · [Troubleshooting](#troubleshooting)
+
 Run [Freshbos](https://github.com/wesbos/freshbos) on one computer and open it from a browser on your private tailnet. This fork keeps the upstream invoicing and accounting app, including multiple businesses. It adds a Docker runtime, private HTTPS, backups and a command-line manager.
 
 **Moving from FreshBooks?** You can [import directly into Freshbos](docs/importing-from-freshbooks.md). For a separate copy of your records, use [FreshExport](https://freshexport.escvt.com/) to download CSV, JSON, or files for Xero and QuickBooks Online right in your browser.
@@ -22,6 +24,26 @@ Open [localhost:8787](http://localhost:8787). Enter the setup token when prompte
 **Going straight to Tailscale?** Run `./freshbos tailnet` in place of `./freshbos up`. You can also turn it on later. Both commands generate the secrets once, build the image, start the container in the background and verify health and first-run protection.
 
 **Apple Silicon Mac with Docker Desktop startup trouble?** Run `./docker/mac-engine.sh` before the first start. See [the Mac instructions](#apple-silicon-mac).
+
+## Run FreshExport locally
+
+**Not comfortable running this export online?** Run [FreshExport](https://github.com/danruss/freshexport) on your own computer. It's a separate tool for downloading records. You can use [Freshbos's direct importer](docs/importing-from-freshbooks.md) without installing FreshExport.
+
+With Git and Docker Compose installed, open a terminal in your projects folder and run these commands.
+
+```sh
+git clone https://github.com/danruss/freshexport.git
+cd freshexport
+docker compose up --build
+```
+
+If you use this fork's [Apple Silicon helper](#apple-silicon-mac), replace the last command with `docker --context colima-freshbos compose up --build`. With Node.js 22.15+ and OpenSSL 3 or later, you can use `npm start` instead of Docker.
+
+1. Keep the terminal open and visit [https://127.0.0.1:8788/](https://127.0.0.1:8788/) on the same computer. The server generates a temporary HTTPS certificate. If your browser shows a warning, verify that the certificate's SHA-256 fingerprint matches the terminal before continuing.
+2. Register `https://127.0.0.1:8788/callback/` in a dedicated FreshBooks developer app. Follow the steps in the local tab. Your browser still connects to FreshBooks, and the sign-in response returns to your computer.
+3. Download your files, click **Clear session**, and press **Ctrl+C** in the terminal to stop the server.
+
+See the [FreshExport local setup guide](https://github.com/danruss/freshexport#run-freshexport-locally) for certificate options and updates.
 
 ## Private tailnet access
 
