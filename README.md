@@ -1,6 +1,8 @@
 # Freshbos for Docker and Tailscale
 
-Run [Freshbos](https://github.com/wesbos/freshbos) on one computer and open it from a browser on your private tailnet. This fork keeps the upstream invoicing and accounting app, including multiple businesses. It adds a Docker runtime, private HTTPS, backups and a command-line manager. You can start with an empty database or import from FreshBooks.
+Run [Freshbos](https://github.com/wesbos/freshbos) on one computer and open it from a browser on your private tailnet. This fork keeps the upstream invoicing and accounting app, including multiple businesses. It adds a Docker runtime, private HTTPS, backups and a command-line manager.
+
+**Moving from FreshBooks?** You can [import directly into Freshbos](docs/importing-from-freshbooks.md). For a separate copy of your records, use [FreshExport](https://freshexport.escvt.com/) to download CSV, JSON, or files for Xero and QuickBooks Online right in your browser.
 
 **Beta software.** The Docker runtime uses Miniflare and workerd, Cloudflare's local Workers tooling. Start with sample data, check the numbers and test a restore before relying on it for your books. Keep it private. There is no public proxy in this setup.
 
