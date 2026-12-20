@@ -1,0 +1,35 @@
+services:
+  freshbos:
+    build:
+      context: .
+      args:
+        GITHUB_SHA: ${FRESHBOS_COMMIT:-dev}
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 30s
+    env_file: ${FRESHBOS_ENV_FILE:-.freshbos/app.env}
+    environment:
+      APP_URL: ${FRESHBOS_URL:-http://localhost:${FRESHBOS_PORT:-8787}}
+    ports:
+      - "127.0.0.1:${FRESHBOS_PORT:-8787}:8787"
+    volumes:
+      - data:/data
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: local
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:8787/api/health').then(async r => process.exit(r.ok && (await r.json()).ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 30s
+      start_period: 30s
+      timeout: 8s
+      retries: 3
+
+volumes:
+  data:
+    name: ${FRESHBOS_VOLUME:-${COMPOSE_PROJECT_NAME}_data}

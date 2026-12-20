@@ -1,35 +1,150 @@
-# Freshbos
+# Freshbos for Docker and Tailscale
 
-Freshbos is open-source, self-hosted invoicing and accounting for freelancers
-and small businesses. It runs on your own Cloudflare account (Workers, a
-SQLite-backed Durable Object and R2), so your financial data stays in a
-database that you own, and the free tier is enough for most small businesses.
+Run [Freshbos](https://github.com/wesbos/freshbos) on one computer and open it from a browser on your private tailnet. This fork keeps the upstream invoicing and accounting app, including multiple businesses. It adds a Docker runtime, private HTTPS, backups and a command-line manager. You can start with an empty database or import from FreshBooks.
 
-If you are moving off FreshBooks, Freshbos can import your existing data. That
-is optional: Freshbos works on its own from an empty database.
+**Beta software.** The Docker runtime uses Miniflare and workerd, Cloudflare's local Workers tooling. Start with sample data, check the numbers and test a restore before relying on it for your books. Keep it private. There is no public proxy in this setup.
 
-> **Status: feature complete, beta software.** Freshbos covers nearly everything
-> FreshBooks does ([parity list](docs/freshbooks-parity.md)) and has been through
-> several rounds of end-to-end testing. We're cautiously optimistic about its
-> stability, but it's new: keep backups, and check the numbers before you rely
-> on them. **Please try it and [send feedback](https://github.com/wesbos/freshbos/issues):**
-> bugs, rough edges and missing features all help.
+## Quick start
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/wesbos/freshbos)
+Use a macOS or Linux host with Git, Python 3.9+, OpenSSL, a running local Docker engine, Buildx and modern Docker Compose v2. The first build downloads packages and images. You don't need a Cloudflare account, a separate database, Node or pnpm on the host.
 
-**Or have your AI agent install it.** Paste this into Claude Code, Codex, Cursor or any coding agent:
-
-```text
-Install Freshbos for me: https://github.com/wesbos/freshbos
-Follow its AGENTS.md: deploy it to my Cloudflare account and walk me through setup.
-If anything is unclear, broken or missing, draft an issue for that repo and
-ask me before filing it (search first; never include keys, passwords or my
-financial data).
+```sh
+git clone https://github.com/danruss/freshbos-docker.git
+cd freshbos-docker
+./freshbos up
+./freshbos token
 ```
+
+Open [localhost:8787](http://localhost:8787). Enter the setup token when prompted, create your business and owner login, then save the login and a private copy of `.freshbos/app.env` in a secure location. The token also protects recovery. The settings encryption key in that file must stay with the installation.
+
+**Going straight to Tailscale?** Run `./freshbos tailnet` in place of `./freshbos up`. You can also turn it on later. Both commands generate the secrets once, build the image, start the container in the background and verify health and first-run protection.
+
+**Apple Silicon Mac with Docker Desktop startup trouble?** Run `./docker/mac-engine.sh` before the first start. See [the Mac instructions](#apple-silicon-mac).
+
+## Private tailnet access
+
+Install [Tailscale](https://tailscale.com/download) on the Docker host and your client devices. Sign into the same tailnet, enable MagicDNS and HTTPS certificates, and allow the intended users to reach the host's HTTPS port in your tailnet policy. The command uses the host's signed-in CLI. It also finds the macOS app when the CLI is outside PATH.
+
+```sh
+./freshbos tailnet
+./freshbos status
+./freshbos token
+```
+
+Open the printed HTTPS URL, such as `https://books.example-tailnet.ts.net`. Use that URL for sign-in, sharing and integrations while tailnet mode is on. The first certificate can take a minute. A certificate's hostname can appear in public certificate transparency logs. App access still requires tailnet connectivity and Freshbos authentication, except for Freshbos's own setup and share-link flows.
+
+- Docker publishes only `127.0.0.1:8787`. [Tailscale Serve](https://tailscale.com/docs/reference/tailscale-cli/serve) terminates HTTPS and proxies to that loopback address. Freshbos gets the HTTPS origin for redirects and secure cookies.
+- The manager requests a background Serve rule. It never enables Funnel, edits ACLs, tags your device, or stores Tailscale credentials in Docker. Review who can connect in the tailnet policy.
+- If port 443 is already used on the tailnet, use `./freshbos tailnet --https-port 8443`. The manager refuses to replace other handlers. Switch back with `./freshbos local` before changing an existing listener.
+- Anyone following a client or payment link needs tailnet access. Internet services cannot deliver incoming webhooks to a private endpoint. Plan accordingly before enabling payment or bank integrations.
+- The host must stay awake with Docker and Tailscale running. A sleeping laptop cannot serve requests or run scheduled work.
+
+### Named Tailscale Service
+
+For a stable name independent of the device, a tailnet administrator must [define a Service](https://tailscale.com/docs/features/tailscale-services) such as `svc:freshbos` with TCP 443 and authorize a **tagged** host. A personal device signed in as a user can use the normal `./freshbos tailnet` command above.
+
+```sh
+./freshbos tailnet --service freshbos
+```
+
+Approve the host advertisement in the Tailscale admin console if required, grant the intended users access, then run `./freshbos status`. If the first health check timed out waiting for approval, rerun `./freshbos up`. Use a single host with the data volume. Multiple independent replicas would have different books.
+
+## Commands
+
+Run these from the checkout. Use the manager consistently so that the selected engine, volume and URL stay together.
+
+| Command                                  | Action                                                                                                                                        |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `./freshbos init`                        | Generate private settings and local state without starting Docker. Set `FRESHBOS_PORT=8877` on this first invocation to change the host port. |
+| `./freshbos up`                          | Build and start, retaining the saved mode. Also applies changes to `.freshbos/app.env`.                                                       |
+| `./freshbos tailnet`                     | Start or switch to private HTTPS on the host.                                                                                                 |
+| `./freshbos local`                       | Remove this installation's Serve listener and switch to localhost.                                                                            |
+| `./freshbos token`                       | Print only the owner setup and recovery token.                                                                                                |
+| `./freshbos status`                      | Show the container, volume, version, commit and active URL. Verify the endpoint.                                                              |
+| `./freshbos logs`                        | Show the last 100 container log lines. Redact private details before sharing.                                                                 |
+| `./freshbos backup`                      | Pause a running container, archive the data, validate the archive and restart the container.                                                  |
+| `./freshbos restore backups/FILE.tar.gz` | Restore a trusted archive to a new volume and start from it. Preserve the old volume.                                                         |
+| `./freshbos update`                      | Back up, fast-forward from this fork's main branch and rebuild.                                                                               |
+| `./freshbos down`                        | Remove the managed Serve rule and stop the app. Keep the volume. Use `tailnet` to share again.                                                |
+| `./freshbos test`                        | Run the Serve checks and disposable Docker integration tests.                                                                                 |
+
+### Apple Silicon Mac
+
+If Docker already works, use the quick start. With the Docker CLI and Compose/Buildx plugins installed but the engine unavailable, this optional helper provides a dedicated VM.
+
+```sh
+./docker/mac-engine.sh
+./freshbos tailnet
+```
+
+The helper downloads pinned ARM64 releases of Colima and Lima, verifies their SHA-256 checksums and installs them under `.freshbos/tools`. It creates the `freshbos` profile with 4 CPUs, 6 GiB RAM, a 24 GiB data disk and no directory mounts. It leaves the default Docker context and SSH config alone. The manager remembers `colima-freshbos` via `.freshbos/use-colima`. For direct inspection use `docker --context colima-freshbos ps`.
+
+After a reboot, run `./freshbos up` to bring the engine and saved service back. To start this VM automatically on future macOS logins, run `./docker/mac-login.py install`. This optional user LaunchAgent runs the engine helper from the current checkout. Keep the checkout in place. Set Tailscale to open at login as well. Docker restarts the container unless it was stopped. Run `./docker/mac-login.py remove` to disable the login item. Check `.freshbos/login.log` for startup errors.
+
+To free VM resources, first run `./freshbos down`, then `PATH="$PWD/.freshbos/tools/bin:$PATH" .freshbos/tools/bin/colima stop --profile freshbos`. Keep the profile and its disk. A different Docker engine has its own volumes.
+
+## Configuration and storage
+
+The Dockerfile builds the production Worker with the upstream lockfile. The runtime loads the resulting Worker manifest, SQLite Durable Object exports and static assets. A small Node adapter passes requests to a loopback-only Miniflare process. The container runs as an unprivileged user and restarts with Docker unless explicitly stopped.
+
+| Location                         | Contents                                                                                                                         |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `.freshbos/app.env`              | Generated `SETUP_TOKEN`, `SETTINGS_ENCRYPTION_KEY` and optional app settings. File permissions are 0600.                         |
+| `.freshbos/state.json`           | Selected port, URL, data volume and managed Serve rule.                                                                          |
+| Docker volume mounted at `/data` | Sign-ins, business databases and local R2 storage for receipts, logos and attachments. Default volume is `freshbos-docker_data`. |
+| `backups/`                       | Private volume archives. Store copies off the machine.                                                                           |
+
+Use one checkout per engine. Avoid `docker compose down -v`, deleting the VM, or pruning volumes. These can destroy your books. Keep `.freshbos/` and backups out of Git. Both are excluded from Docker builds.
+
+Configure integrations in Settings or add supported variables to `.freshbos/app.env`, then run `./freshbos up`. See [the runtime allowlist](docker/server.mjs) and [configuration guide](docs/configuration.md). The manager sets `APP_URL` and uses production mode. The upstream GitHub release banner is disabled by default via `UPDATE_CHECK=off` because the Docker fork has its own update process. Leave admin and backup API tokens unset unless needed.
+
+Cloudflare-hosted Email Routing, Email Service, Workers AI and managed point-in-time recovery are unavailable locally. Use a supported external provider where appropriate. Optional providers can send information off the machine when configured. The container's local storage and alarm scheduling depend on the local runtime. Keep your own backups.
+
+## Back up and restore
+
+```sh
+./freshbos backup
+ls -lh backups/
+./freshbos restore backups/FILE.tar.gz
+./freshbos status
+```
+
+Replace `FILE.tar.gz` with the desired archive name. **The archive contains sensitive data and is unencrypted.** Store it in protected storage and save `.freshbos/app.env` separately. The full volume backup covers the directory database, every business and uploaded files. A database-only export can omit attachments. Schedule `./freshbos backup` with your host scheduler if desired. Allow brief downtime and avoid overlapping backups, restores and upgrades.
+
+For another machine, clone this fork at the same revision, run `./freshbos init`, then replace the freshly generated `.freshbos/app.env` with the original private copy **before starting**. Copy the archive and run the restore command. Verify login, reports and attachments before switching traffic. Re-enable Tailscale there if needed.
+
+Restore validates archive paths and file types, then extracts to a fresh volume. The previous volume name is printed. For rollback, stop the app with `./freshbos down`, set the `volume` field in `.freshbos/state.json` to that saved name, check out the matching code revision and run `./freshbos up` or `./freshbos tailnet`. Keep enough free space for both copies.
+
+## Updating and testing
+
+`./freshbos update` requires a clean checkout and pulls this fork's `origin/main`. It keeps the data volume and settings. Read the [upstream release notes](https://github.com/wesbos/freshbos/releases) for migrations before upgrading. Docker hosts must rebuild after merging changes on GitHub.
+
+For maintainers, the upstream update script can merge a new release or track upstream main on a review branch. Resolve conflicts, review the runtime bindings and run checks before publishing.
+
+```sh
+git switch -c sync-freshbos
+FRESHBOS_UPSTREAM_BRANCH=main bash scripts/update-freshbos.sh
+./freshbos test
+```
+
+The test command creates its own Compose project, random local port, credentials and volumes. It exercises setup, sign-in, CSRF protection, reports, a client and an upload. It replaces the container, restores an archive to a separate volume, checks the session and receipt bytes, then removes the test containers and volumes. The Tailscale checks use fixtures and require no real account.
+
+For upstream development, see [CONTRIBUTING.md](CONTRIBUTING.md). Run `pnpm install`, `pnpm run check`, `pnpm test` and `pnpm run build` using Node 24.22+ in the 24.x line and the package manager pinned in `package.json`. The original Cloudflare deployment remains available in [the upstream guide](docs/deploy-cloudflare.md).
+
+## Troubleshooting
+
+- **Docker unavailable** — Check `docker info` and `docker compose version`. On Apple Silicon the optional helper above uses a separate context.
+- **Local port in use** — Run `./freshbos down`, change `port` in `.freshbos/state.json`, then start the desired mode again.
+- **HTTPS unavailable** — Check `tailscale status`, `tailscale serve status`, HTTPS certificate support, DNS, access rules and host approval. On macOS the CLI may be `/Applications/Tailscale.app/Contents/MacOS/Tailscale`. Run `./freshbos status` after certificate issuance.
+- **Handler conflict** — Inspect Serve and Funnel before changing anything. The manager refuses to overwrite or remove an unfamiliar handler. Avoid resetting all rules.
+- **Login or blank page** — Use the exact URL printed by `./freshbos status`, check the logs and verify the original key is still present. Clear site data after switching origins if a cached page persists.
+- **Missing books** — Stop before completing setup again. Verify the selected Docker context, volume and `.freshbos/state.json`. Restore a known-good backup if necessary.
+
+## Freshbos tour
 
 ![The Freshbos dashboard: outstanding invoices and a profit and loss chart](docs/screenshots/dashboard.png)
 
-A short tour: create an invoice, share it, see what the client sees, then
+In the short tour, create an invoice, share it, see what the client sees, then
 check the profit and loss report ([MP4 version](docs/tour.mp4)).
 
 ![Tour: dashboard, new invoice, share link, client portal, reports](docs/tour.gif)
@@ -81,43 +196,6 @@ Click a thumbnail for the full-size image.
   </tr>
 </table>
 
-## Install
-
-### One click
-
-1. **New Cloudflare account?** Turn on R2 first (dashboard → **Storage & databases → R2**). It asks for a card, but Freshbos only stores uploaded receipts and attachments there, which fits in R2's free 10 GB for most businesses. [Details and cost examples](docs/deploy-cloudflare.md#new-or-free-cloudflare-account-turn-on-r2-first).
-2. Click **Deploy to Cloudflare** above.
-3. In the Cloudflare dashboard, open your Worker → **Settings → Variables and Secrets** and add two **Secrets**:
-   - `SETTINGS_ENCRYPTION_KEY`: `openssl rand -base64 32` (keep a copy)
-   - `SETUP_TOKEN`: `openssl rand -hex 16`
-4. Open your `*.workers.dev` URL and finish setup with the `SETUP_TOKEN`.
-
-### Command line
-
-```sh
-git clone https://github.com/wesbos/freshbos.git && cd freshbos
-pnpm install
-pnpm exec cf auth login
-pnpm run deploy
-```
-
-Then set the secrets and `APP_URL`: see [docs/deploy-cloudflare.md](docs/deploy-cloudflare.md).
-
-### Run it locally
-
-No Cloudflare account needed. Needs Node.js 22.23+, 24.22+ or 26.12+ and [pnpm](https://pnpm.io/installation) 11.28.4 or newer (older pnpm, such as 10.x from Homebrew, fails with `ENOEXEC`; run `pnpm self-update`).
-
-```sh
-git clone https://github.com/wesbos/freshbos.git && cd freshbos
-pnpm install
-pnpm run dev        # http://localhost:5173
-pnpm run seed:demo  # optional: fill an empty install with fictional demo data
-```
-
-## Updating
-
-Owners see a banner when a new release is out, and your copy gets a weekly **Update Freshbos** pull request: merge it to deploy. See [docs/updating.md](docs/updating.md).
-
 ## Docs
 
 - [Deploying to Cloudflare](docs/deploy-cloudflare.md): free accounts, custom domains, backups
@@ -130,7 +208,7 @@ Owners see a banner when a new release is out, and your copy gets a weekly **Upd
 - [Agreements](docs/agreements.md) · [Recurring invoices](docs/recurring-invoices.md) · [Recurring expenses](docs/recurring-expenses.md) · [Receipts](docs/receipts.md) · [AI categorization](docs/ai-categorization.md)
 - [API architecture](docs/api-architecture.md) and [Contributing](CONTRIBUTING.md)
 
-Built with TanStack Start, Vite, Drizzle and SQLite on Cloudflare Workers.
+Built with TanStack Start, Vite, Drizzle and SQLite on the Workers runtime.
 
 ## License
 

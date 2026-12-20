@@ -2,9 +2,13 @@
 
 You're probably here because someone asked you to install Freshbos for them. Thanks for helping.
 
-## Install
+## Install this fork
 
-Freshbos runs on the user's own Cloudflare account (Workers, a SQLite Durable Object, R2). The steps are in the [README](README.md#install):
+Use [the Docker instructions](README.md#quick-start). Run `./freshbos up` for local access or `./freshbos tailnet` for private HTTPS when the user requests it. Check `./freshbos status`. The owner can run `./freshbos token` privately. Keep `.freshbos/`, logs and `backups/` out of commits, CI output and issues. Run `./freshbos test` to exercise setup and restore against an isolated volume. Never seed the user's installation during tests.
+
+## Optional upstream Cloudflare deployment
+
+For a requested Cloudflare deployment follow [the upstream guide](docs/deploy-cloudflare.md).
 
 1. Ask how they want to deploy. The **Deploy to Cloudflare** button needs no local tools; the CLI path needs Node 22.23+, 24.22+ or 26.12+, and [pnpm](https://pnpm.io/installation) 11.28.4 or newer (`pnpm --version`; update with `pnpm self-update` or `npm install -g pnpm`). Older pnpm, such as 10.x from Homebrew, fails with `ENOEXEC` when it tries to start the pinned pnpm 12. On a new Cloudflare account, R2 must be turned on first (dashboard → Storage & databases → R2; it asks for a card, but Freshbos's uploads stay in the free tier): see [docs/deploy-cloudflare.md](docs/deploy-cloudflare.md#new-or-free-cloudflare-account-turn-on-r2-first).
 2. Deploy button path: when the deploy finishes, add `SETTINGS_ENCRYPTION_KEY` and `SETUP_TOKEN` as secrets in the dashboard (Worker → Settings → Variables and Secrets). The button doesn't ask for them.
@@ -36,5 +40,5 @@ Fixes are welcome as pull requests. Run `pnpm run check`, `pnpm test` and `pnpm 
 ## Working on the code
 
 - One Cloudflare Worker: TanStack Start (Vite) serves the React app and the API. API routes in `src/routes/api` call ops in `src/server/ops`, which run inside the `FreshbosDatabaseDO` Durable Object. See [docs/api-architecture.md](docs/api-architecture.md).
-- Cloudflare only: no Node server, no Docker.
+- The Docker adapter in `docker/server.mjs` loads the production Worker. Keep its compatibility flags, bindings and exports consistent with `cloudflare.config.ts`.
 - Never put real names, emails, addresses or financial data in code, tests or screenshots. `src/shared/no-personal-data.test.ts` enforces this.

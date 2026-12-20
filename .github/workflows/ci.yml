@@ -9,6 +9,14 @@ permissions:
   contents: read
 
 jobs:
+  docker:
+    name: Docker, storage and private routing
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./freshbos test
+
   check:
     name: Check, test, build, smoke (Node ${{ matrix.node }})
     runs-on: ubuntu-latest

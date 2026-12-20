@@ -27,3 +27,8 @@ e2e/.auth/
 test-results/
 playwright-report/
 .scale-db/
+
+# Local Docker settings, credentials, backups and helper binaries
+/.freshbos/
+/backups/
+/docker/__pycache__/

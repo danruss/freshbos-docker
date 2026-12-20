@@ -64,8 +64,9 @@ async function expectStatus(method, path, status, opts) {
   return res;
 }
 
-const password = `smoke-${crypto.randomUUID()}`;
+const password = process.env.SMOKE_PASSWORD || `smoke-${crypto.randomUUID()}`;
 const setupBody = {
+  ...(process.env.SMOKE_SETUP_TOKEN ? { setupCode: process.env.SMOKE_SETUP_TOKEN } : {}),
   business: {
     name: "Acme Inc.",
     country: "US",

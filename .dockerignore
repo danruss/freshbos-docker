@@ -1,0 +1,20 @@
+# Only build inputs. Private settings, volumes, backups, git and local tools stay on the host.
+**
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!cloudflare.config.ts
+!tsconfig.json
+!vite.config.ts
+!src/
+!src/**
+!public/
+!public/**
+!docker/
+!docker/package.json
+!docker/package-lock.json
+!docker/server.mjs
+!LICENSE
+!NOTICE
+
+docker/node_modules/
